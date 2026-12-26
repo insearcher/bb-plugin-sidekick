@@ -229,6 +229,7 @@ export async function receive(
     api,
     active,
     options.reportsEnabled,
+    (text) => bb.log.warn(text),
   );
   const relay = telegramRelay({
     bb,

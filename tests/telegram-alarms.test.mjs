@@ -24,6 +24,7 @@ const attempt = (patch = {}, call = {}) => ({
 function world() {
   const calls = [];
   const flags = {};
+  const logs = [];
   let id = 90;
   const desk = alarmDesk(
     7,
@@ -39,9 +40,10 @@ function world() {
     },
     new AbortController().signal,
     () => !flags.off,
+    (text) => logs.push(text),
   );
   const text = () => articleText(calls.at(-1).body.rich_message);
-  return { desk, calls, flags, text };
+  return { desk, calls, flags, text, logs };
 }
 
 test("the owner gets the account, the request, the reason and the outcome", async () => {
@@ -189,6 +191,12 @@ test("a deleted card is sent again, a lost one is counted", async () => {
   f.flags.lost = true;
   await assert.rejects(f.desk.report(attempt()));
   assert.match(f.desk.status(), /attempts 3 · not delivered to you 1/);
+  await assert.rejects(f.desk.report(attempt({ alarms: undefined })));
+  // The log tells what was lost and why, not whose message it was.
+  assert.deepEqual(f.logs, [
+    "An alarm about an additional account did not reach Telegram · unconfirmed",
+    "A report about an additional account did not reach Telegram · unconfirmed",
+  ]);
   // A failure never blocks the next alarm.
   f.flags.lost = f.flags.deleted = false;
   await f.desk.report(attempt());

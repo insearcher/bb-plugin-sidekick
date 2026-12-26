@@ -1,7 +1,11 @@
 import { articles } from "./telegram-articles.ts";
 import { hideCredentials } from "./telegram-chats.ts";
 import { clip } from "./telegram-format.ts";
-import { directMessages, type Api } from "./telegram-relay-messages.ts";
+import {
+  directMessages,
+  failureCode,
+  type Api,
+} from "./telegram-relay-messages.ts";
 import type { Alarm } from "./telegram-relay-store.ts";
 import { plainText } from "./telegram-reply.ts";
 import { messageLink, ownDialog, type Call } from "./telegram-routes.ts";
@@ -96,6 +100,7 @@ export function alarmDesk(
   api: Api,
   signal: AbortSignal,
   everything: () => boolean = () => false,
+  log: (text: string) => void = () => {},
 ) {
   const dm = directMessages(api, ownerId, signal);
   const cards = new Map<string, Card>();
@@ -183,8 +188,17 @@ export function alarmDesk(
       if (!alarms && !everything()) return;
       count[alarms ? "alarms" : "seen"]++;
       const sent = tail.then(() => (alarms ? warn(seen, alarms) : tell(seen)));
-      tail = sent.catch(() => {
-        if (!signal.aborted) count.lost++;
+      // The log outlives a restart, the counter does not.
+      tail = sent.catch((error) => {
+        if (signal.aborted) return;
+        count.lost++;
+        log(
+          (alarms
+            ? "An alarm about an additional account"
+            : "A report about an additional account") +
+            " did not reach Telegram · " +
+            failureCode(error),
+        );
       });
       await sent;
     },

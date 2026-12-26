@@ -105,12 +105,17 @@ function world(t, { transcribe } = {}) {
     },
   });
   t.after(() => harness.lifecycle.dispose());
+  const logs = [];
+  bb.log.warn = (text) => logs.push(text);
   let id = 100;
   async function api(method, body) {
     calls.push({ method, body: structuredClone(body) });
     if (method === "answerCallbackQuery") return true;
+    // A card without a receipt may be in the dialog all the same.
+    if (flags.telegram && method === "sendRichMessage") id++;
     if (flags.telegram) throw flags.telegram;
     assert.equal(body.chat_id, owner);
+    await flags.during?.(method);
     return {
       message_id: body.message_id ?? ++id,
       chat: { id: owner, type: "private" },
@@ -129,7 +134,7 @@ function world(t, { transcribe } = {}) {
   };
   const db = () => bb.storage.database();
   const f = {
-    ...{ threads, thread, interactions, answers, calls, flags, make, db },
+    ...{ threads, thread, interactions, answers, calls, flags, make, db, logs },
     questions: make(),
     ask(name, question, threadId = "thr_a") {
       const i = { id: name, threadId, status: "pending", ...question };
@@ -158,6 +163,7 @@ function world(t, { transcribe } = {}) {
       for (const { method, body } of calls) {
         if (method === "sendRichMessage") cards.set(++next, body);
         if (method === "editMessageText") cards.set(body.message_id, body);
+        if (method === "deleteMessage") cards.delete(body.message_id);
       }
       const [message, body] = [...cards]
         .filter(([, b]) => b.reply_markup)
@@ -523,7 +529,7 @@ test("a press and the timer do not answer twice", async (t) => {
   assert.match(f.card().text, /The agent has your answer/);
 });
 
-test("outages do not repeat or lose questions", async (t) => {
+test("an outage of BB does not repeat or lose questions", async (t) => {
   const f = world(t);
   f.ask("one", codex(colour));
   f.flags.read = Error("BB is down");
@@ -535,15 +541,119 @@ test("outages do not repeat or lose questions", async (t) => {
   f.flags.read = Error("BB is down");
   await f.questions.tick();
   assert.deepEqual(f.states(), ["shown"]);
-  f.flags.read = undefined;
-  // Telegram may have shown the card although the receipt was lost.
-  f.ask("two", codex(colour));
+  assert.equal(f.sent("sendRichMessage").length, 1);
+});
+
+test("a card that Telegram did not confirm is sent again", async (t) => {
+  const start = 1_800_000_000_000;
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: start });
+  const f = world(t);
+  const wait = async (ms) => {
+    t.mock.timers.tick(ms);
+    for (let i = 0; i < 50; i++) await new Promise(setImmediate);
+  };
+  const sent = () => f.sent("sendRichMessage").length;
   f.flags.telegram = Error("timeout");
-  await f.late();
+  f.ask("one", codex(colour));
+  f.ask("two", codex(colour));
+  await wait(5 * minute);
+  // One lost card does not hold up the next question.
+  assert.equal(sent(), 2);
+  assert.deepEqual(f.states(), ["wait", "wait"]);
+  // An answer in BB makes the second copy needless.
+  f.interactions.get("two").status = "resolved";
+  await wait(minute - 1);
+  assert.equal(sent(), 2);
   f.flags.telegram = undefined;
-  await f.questions.tick();
-  assert.equal(f.sent("sendRichMessage").length, 2);
+  await wait(1);
+  assert.equal(sent(), 3);
   assert.deepEqual(f.states(), ["shown", "closed"]);
+  await f.click("Green");
+  assert.deepEqual(f.answers[0].value.answers, {
+    "question-1": { selected: ["option-2"] },
+  });
+  assert.match(f.card().text, /The agent has your answer/);
+  assert.deepEqual(
+    f.logs,
+    Array(2).fill(
+      "A question card did not reach Telegram · unconfirmed · next attempt in 1 min",
+    ),
+  );
+});
+
+test("a lost card is given up after four attempts, also across restarts", async (t) => {
+  const f = world(t);
+  f.flags.telegram = Error("timeout");
+  f.ask("one", codex(colour));
+  for (let n = 0; n < 6; n++) {
+    await f.late();
+    f.questions.stop();
+    f.questions = f.make();
+  }
+  assert.equal(f.sent("sendRichMessage").length, 4);
+  assert.deepEqual(f.states(), ["closed"]);
+  assert.deepEqual(
+    f.logs,
+    [
+      " · next attempt in 1 min",
+      " · next attempt in 5 min",
+      " · next attempt in 15 min",
+      " · giving up",
+    ].map((x) => "A question card did not reach Telegram · unconfirmed" + x),
+  );
+});
+
+test("every copy of a card works, and only one of them stays", async (t) => {
+  const f = world(t);
+  const two = codex(colour, colour);
+  const lose = async (name) => {
+    f.ask(name, two);
+    f.flags.telegram = Error("timeout");
+    await f.late();
+    f.flags.telegram = undefined;
+    return f.press("Blue");
+  };
+  const removed = () => f.sent("deleteMessage").map((c) => c.body.message_id);
+  // The first copy is pressed before the second one is sent.
+  const first = await lose("one");
+  const strange = { ...first, from: { id: 7 } };
+  await f.questions.click(strange)();
+  assert.match(
+    f.sent("answerCallbackQuery").at(-1).body.text,
+    /already closed/,
+  );
+  assert.deepEqual(f.states(), ["wait"]);
+  await f.questions.click(first)();
+  await f.late();
+  assert.equal(f.sent("sendRichMessage").length, 1);
+  await f.click("Blue");
+  assert.equal(f.answers.length, 1);
+  assert.deepEqual(removed(), []);
+  // It is pressed after the second one has come.
+  const again = await lose("two");
+  await f.late();
+  const spare = f.card().message;
+  assert.notEqual(spare, again.message.message_id);
+  await f.questions.click(again)();
+  assert.deepEqual(removed(), [spare]);
+  await f.click("Blue");
+  assert.equal(f.answers.length, 2);
+  // It is pressed while the second one is on its way.
+  const early = await lose("three");
+  f.flags.during = async (method) => {
+    if (method !== "sendRichMessage") return;
+    f.flags.during = undefined;
+    await f.questions.click(early)();
+  };
+  await f.late();
+  assert.equal(removed().length, 2);
+  assert.equal(f.card().message, early.message.message_id);
+  await f.click("Green");
+  assert.deepEqual(f.answers[2].value.answers, {
+    "question-1": { selected: ["option-1"] },
+    "question-2": { selected: ["option-2"] },
+  });
+  assert.deepEqual(f.states(), Array(3).fill("closed"));
 });
 
 test("at most ten cards wait at once", async (t) => {

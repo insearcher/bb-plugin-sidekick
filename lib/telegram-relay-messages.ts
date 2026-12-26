@@ -88,7 +88,7 @@ export function rejectionReason(
   if (/^chat not found$/i.test(reason)) return "chat_missing";
 }
 
-function failureCode(error: unknown) {
+export function failureCode(error: unknown) {
   if (!(error instanceof BotError)) return "unconfirmed";
   return error.code === 0
     ? "network"

@@ -6,13 +6,19 @@ import { articles, type Article } from "./telegram-articles.ts";
 import { hideCredentials } from "./telegram-chats.ts";
 import { telegramDatabase } from "./telegram-db.ts";
 import { clip, literalArticle } from "./telegram-format.ts";
-import { directMessages, type Api } from "./telegram-relay-messages.ts";
+import {
+  directMessages,
+  failureCode,
+  type Api,
+} from "./telegram-relay-messages.ts";
 import { voice, voiceRequest, type Speech } from "./voice.ts";
 
 // The owner usually answers in BB within a minute. Only a question that is
 // still open after five reaches Telegram.
 const patience = 5 * 60_000;
 const poll = 15_000;
+// Minutes before a card that Telegram has not confirmed is sent again.
+const pauses = [1, 5, 15];
 const maxShown = 10;
 const recordLife = 8 * 24 * 3600_000;
 const buttonText = 60;
@@ -24,6 +30,8 @@ const rowSchema = z.object({
   interaction: z.string(),
   card: positive.optional(),
   step: z.int().nonnegative(),
+  // How many times the first card was sent.
+  tries: z.int().nonnegative().optional(),
   // Enough to read a press without asking BB. The question itself is not kept.
   shape: z.array(
     z.object({ options: z.int(), multi: z.boolean(), free: z.boolean() }),
@@ -286,6 +294,11 @@ export function telegramQuestions(
       reply_markup: { inline_keyboard: [] },
     }).catch(() => {});
 
+  const remove = (card: number) =>
+    api("deleteMessage", { chat_id: ownerId, message_id: card }).catch(
+      () => {},
+    );
+
   const closedText = (open?: Interaction) =>
     open?.status === "interrupted"
       ? "The question is withdrawn, no answer is needed any more."
@@ -310,15 +323,34 @@ export function telegramQuestions(
       await dm("editMessageText", { message_id: row.card, ...body });
       return;
     }
-    // Save the attempt first. A lost receipt must not repeat the question.
-    db.save({ ...row, state: "closed" });
-    const card = await dm("sendRichMessage", body);
     const shape = questions.map((q) => ({
       options: q.options.length,
       multi: q.multi,
       free: q.free,
     }));
-    db.save({ ...row, card, shape, state: "shown" });
+    // A second copy does no harm, because BB takes only the first answer. A
+    // lost card leaves the agent waiting. The attempt is saved before it.
+    const tries = (row.tries ?? 0) + 1;
+    const pause = pauses[tries - 1];
+    db.save({ ...row, shape, tries, due: Date.now() + (pause ?? 1) * 60_000 });
+    let card: number;
+    try {
+      card = await dm("sendRichMessage", body);
+    } catch (error) {
+      lifetime.throwIfAborted();
+      bb.log.warn(
+        "A question card did not reach Telegram · " +
+          failureCode(error) +
+          (pause ? " · next attempt in " + pause + " min" : " · giving up"),
+      );
+      const now = db.get(id)!;
+      if (!pause && now.state === "wait") db.save({ ...now, state: "closed" });
+      return;
+    }
+    // Meanwhile the owner may have used an earlier copy.
+    const now = db.get(id)!;
+    if (now.state === "wait") db.save({ ...now, card, state: "shown" });
+    else await remove(card);
   }
 
   // BB decides whether the answer is still wanted.
@@ -446,19 +478,28 @@ export function telegramQuestions(
       const c = press.safeParse(raw).data;
       if (!c) return;
       const [, step, choice, id] = c.data.split(":");
-      const row = db.get(id);
+      const own = c.from.id === ownerId && c.message.chat.id === ownerId;
+      const pressed = c.message.message_id;
+      let row = db.get(id);
+      // Telegram showed a card without confirming it. Only the owner has seen
+      // its random ID, so the card is genuine and becomes the current one.
+      let spare: number | undefined;
+      if (
+        own &&
+        row?.tries &&
+        row.card !== pressed &&
+        (row.state === "wait" || (row.state === "shown" && row.tries > 1))
+      ) {
+        spare = row.card;
+        row = { ...row, card: pressed, state: "shown" };
+        db.save(row);
+      }
       const shape = row?.shape[row.step];
       const option = Number(choice);
       const picked = row?.answers[row.step]?.pick ?? [];
       let run: (() => Promise<void>) | undefined;
       let hint = "This question is already closed.";
-      if (
-        row?.state === "shown" &&
-        shape &&
-        c.from.id === ownerId &&
-        c.message.chat.id === ownerId &&
-        c.message.message_id === row.card
-      ) {
+      if (row?.state === "shown" && shape && own && pressed === row.card) {
         // The card is one step behind when Telegram missed the last edit.
         if (row.step !== Number(step)) run = () => show(id);
         else if (choice === "ok") {
@@ -482,6 +523,7 @@ export function telegramQuestions(
           callback_query_id: c.id,
           ...(!run && { text: hint }),
         }).catch(() => {});
+        if (spare) await remove(spare);
         await run?.();
       };
     },
