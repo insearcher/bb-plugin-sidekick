@@ -1,5 +1,6 @@
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { z } from "zod";
+import { request } from "./network.ts";
 import { telegramDatabase } from "./telegram-db.ts";
 import {
   geminiDecisions,
@@ -42,7 +43,7 @@ export async function decisionPilot(
     // USD for the whole life of this installation.
     limit: () => number;
   },
-  send = fetch,
+  send: typeof request = request,
 ): Promise<DecisionPilot> {
   const budget = () => Math.round(options.limit() * scale);
   const first = await options.key();

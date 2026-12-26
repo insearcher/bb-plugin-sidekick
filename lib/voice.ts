@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { request } from "./network.ts";
 import { createHash } from "node:crypto";
 
 export const voice = z.object({
@@ -66,12 +67,13 @@ export async function download(
 ) {
   if (!/^[a-zA-Z0-9_-]+\/[a-zA-Z0-9_-]+\.[a-zA-Z0-9]+$/.test(path))
     throw Error("File path");
-  const res = await fetch(
+  const res = await request(
     "https://api.telegram.org/file/bot" + token + "/" + path,
     {
       signal: AbortSignal.any([signal, AbortSignal.timeout(30000)]),
       redirect: "error",
     },
+    true,
   );
   if (!res.ok || !res.body || Number(res.headers.get("content-length")) > limit)
     throw Error("Telegram file unavailable");
@@ -107,7 +109,7 @@ export function speech(
       throw Error("Ogg Opus is needed.");
     const secret = await key();
     if (!secret) throw Error("Missing speech configuration");
-    const response = await fetch(
+    const response = await request(
       "https://api.deepgram.com/v1/listen?model=nova-3&language=multi&smart_format=true&mip_opt_out=true" +
         (offset === undefined ? "" : "&utterances=true"),
       {

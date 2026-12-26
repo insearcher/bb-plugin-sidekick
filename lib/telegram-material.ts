@@ -198,17 +198,18 @@ export function materialReader(
 ): MaterialReader {
   const read = originalReader(api, token, enabled);
   return async (ref, chat, signal) => {
+    let bytes: Buffer | undefined;
     try {
-      const bytes = await read(ref, signal);
+      const file = (bytes = await read(ref, signal));
       return await prepareMaterial(
         ref,
-        bytes,
+        file,
         signal,
         speech?.track
           ? (ogg, offset) => {
               signal.throwIfAborted();
               if (!enabled()) throw new Notice("Attachments are turned off.");
-              return speech.track(chat, bytes, ogg, offset);
+              return speech.track(chat, file, ogg, offset);
             }
           : undefined,
       );
@@ -216,7 +217,9 @@ export function materialReader(
       signal.throwIfAborted();
       if (error instanceof Notice) throw error;
       throw new Notice(
-        "Could not open the attachment. Try sending it as a separate file.",
+        bytes
+          ? "Could not open the attachment. Try sending it as a separate file."
+          : "Could not download the file from Telegram. Repeat the request a little later.",
       );
     }
   };

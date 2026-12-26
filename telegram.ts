@@ -3,6 +3,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { linkedAccounts } from "./lib/linked-accounts.ts";
+import { request } from "./lib/network.ts";
 import { ownerDrafts, type prepareDraft } from "./lib/telegram-draft.ts";
 import {
   accountAccess,
@@ -100,7 +101,7 @@ export function botApi(token: string, signal: AbortSignal): Api {
       form ? 60000 : method === "getUpdates" ? 35000 : 12000,
     );
     // Never propagate fetch errors, URLs, Telegram descriptions or raw responses.
-    const response = await fetch(
+    const response = await request(
       "https://api.telegram.org/bot" + token + "/" + method,
       {
         method: "POST",
@@ -109,6 +110,7 @@ export function botApi(token: string, signal: AbortSignal): Api {
         redirect: "error",
         signal: AbortSignal.any([signal, timeout]),
       },
+      /^get(?!Updates$)/.test(method),
     ).catch(() => null);
     if (!response) throw new BotError(0);
     const data = (await response.json().catch((error) => {

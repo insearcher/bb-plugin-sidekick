@@ -92,7 +92,7 @@ test("unexpected download paths and binary content are rejected", async (t) => {
     undefined,
     () => true,
   );
-  await assert.rejects(reader(document, 42, signal), /open the attachment/);
+  await assert.rejects(reader(document, 42, signal), /download the file/);
   assert.equal(fetch.mock.callCount(), 0);
   await assert.rejects(
     prepareMaterial(
