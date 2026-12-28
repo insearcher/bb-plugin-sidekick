@@ -61,7 +61,7 @@ To give work to a BB thread, pin it. The bot only sees pinned threads.
 ## Before you install
 
 - **The agent works on your machine with the access BB has.** The owner of the bot can read files, start sessions and write to your groups. Do not give anyone the key or the one-time link.
-- **Link only your own accounts.** Linking is meant for your second phone or work profile. Such an account can only ask questions, but it is your Codex that answers them.
+- **Link only your own accounts.** Linking is meant for your second phone or work profile. Such an account can only ask questions and send voice messages, pictures and files to read, but it is your Codex that answers, and the recordings go to Deepgram with your key.
 - **Everyone in a group sees the answer.** Say “answer me privately” if it is only for you.
 - **One bot, one program.** If another service already uses the key, create a separate bot.
 - The keys stay in the secret settings of BB on your machine. The interface, the logs and the answers do not show them.

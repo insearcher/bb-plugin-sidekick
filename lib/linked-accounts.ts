@@ -26,7 +26,7 @@ type State = z.infer<typeof state>;
 const lifetime = 10 * 60 * 1000;
 const patience = 24 * 3600 * 1000;
 export const welcome =
-  "The account is connected. Write to me directly or mention me in groups I am a member of. I search the web and answer questions about text and pictures. /new starts the conversation over. Posts, files and assignments to BB stay with the main account.";
+  "The account is connected. Write to me directly or mention me in groups I am a member of. I search the web, answer text and voice messages, and read pictures, files and recordings. /new starts the conversation over. Posts and assignments to BB stay with the main account.";
 const hash = (code: string) => createHash("sha256").update(code).digest();
 
 // Called only for original, authenticated private messages from userId.

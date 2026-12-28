@@ -14,7 +14,7 @@ Create a bot in BotFather, give it any name and connect it to your BB. It listen
 
 **Sends you drafts.** Ask an agent “Prepare a post for the group and send it to me in Telegram” and forward the finished article yourself.
 
-**Answers your other accounts.** Reply “link this account” to a message of the account or write “link @name”. Such accounts can ask questions and search the web, posts and assignments stay with the main one. Each of their requests quietly comes to you together with the answer. The bot laughs off a break-in attempt and sends you the reason.
+**Answers your other accounts.** Reply “link this account” to a message of the account or write “link @name”. Such accounts can ask questions by text or voice, send pictures and files to read and search the web. Posts and assignments stay with the main one. Each of their requests quietly comes to you together with the answer. The bot laughs off a break-in attempt and sends you the reason.
 
 It answers in the language you write in. Buttons and service messages are in English.
 

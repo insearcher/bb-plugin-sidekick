@@ -462,7 +462,7 @@ test("only accounts named in the owner's own words can be given access", () => {
   assert.equal(call.people, undefined);
 });
 
-test("a linked account asks the bot about texts and pictures only", () => {
+test("a linked account asks the bot about texts, voice, pictures and files", () => {
   const linked = { ...bot, linked: { id: 12, since: 200 } };
   const from = (fields = {}, key) =>
     read({ from: other, ...fields }, linked, key);
@@ -491,16 +491,29 @@ test("a linked account asks the bot about texts and pictures only", () => {
   assert.equal(follow.call.linked, 200);
   assert.equal(from({ text: "plain text", entities: [] }), undefined);
   assert.equal(personal({ date: 199 }), undefined);
-  assert.equal(
-    personal({ text: undefined, photo }).call.projectReply.file.kind,
-    "photo",
-  );
-  for (const fields of [
-    { text: undefined, document },
-    { text: undefined, voice },
-    { reply_to_message: { ...theirs, chat: { id: 12 }, document } },
+  for (const [kind, fields] of [
+    ["photo", { text: undefined, photo }],
+    ["document", { text: undefined, document }],
+    [
+      "document",
+      { reply_to_message: { ...theirs, chat: { id: 12 }, document } },
+    ],
   ])
-    assert.match(personal(fields).say, /only read text and pictures/);
+    assert.equal(personal(fields).call.projectReply.file.kind, kind);
+  // In a group a voice message can only answer the bot, it carries no tag.
+  for (const heard of [
+    personal({ text: undefined, voice }),
+    from({
+      text: undefined,
+      entities: undefined,
+      voice,
+      reply_to_message: { ...theirs, from: it },
+    }),
+  ])
+    assert.deepEqual(
+      [heard.call.voice.file_id, heard.call.linked, heard.call.self],
+      [voice.file_id, 200, true],
+    );
   // A new talk of this account keeps the owner's one in the same group.
   const again = from({ text: "@test_bot /new" }).fresh;
   assert.equal(chatKey(again), base.chat.id + "@12");

@@ -131,10 +131,9 @@ test("a task with a file never treats a forward as a command and does not expand
   assert.equal(replyCall({ from: { id: 456, is_bot: false } }), undefined);
   assert.equal(replyCall({ text: assignment, entities: [] }), undefined);
   const linked = { ...bot, linked: { id: 123, since: now - 5 } };
-  assert.equal(
-    replyCall({ from: { id: 123, is_bot: false } }, linked),
-    undefined,
-  );
+  // A linked account reaches the bot itself, never another thread.
+  const other = replyCall({ from: { id: 123, is_bot: false } }, linked);
+  assert.deepEqual([other.self, other.linked], [true, now - 5]);
   const selection = replyCall({
     quote: { text: "Guide", position: 0, is_manual: true },
   });

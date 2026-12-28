@@ -472,9 +472,6 @@ export function readUpdate(
   // Captionless items of an album arrive as separate messages.
   if (picked.own && !text && m.media_group_id) return;
   if (picked.own && !bot.files) return say("Attachments are turned off.");
-  const file = picked.own ?? picked.projectReply?.file;
-  if (linked && (spoken || (file && file.kind !== "photo")))
-    return say("From this account I only read text and pictures.");
   if (command) {
     text = text.slice(command[0].length).trim();
   } else if (spoken) text = "Voice message";
