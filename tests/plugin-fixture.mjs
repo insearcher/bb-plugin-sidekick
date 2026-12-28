@@ -58,8 +58,8 @@ export async function pluginWorld(
       "sidekick",
       "telegram-chat",
       "telegram-linked",
-      "documents",
-      "transcription",
+      "sidekick-documents",
+      "sidekick-transcription",
     ],
     settings: { ...(paired && { botToken: token }), ...settings },
     sdk: {

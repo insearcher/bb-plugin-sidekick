@@ -80,6 +80,26 @@ To give work to a BB thread, pin it. The bot only sees pinned threads.
 
 To pass the bot to another person or to a new account of yours, press “Change the owner”. The bot forgets its chats, cards and linked accounts.
 
+## Share the bot with another plugin
+
+Telegram gives the messages of a bot to one program only. If another BB plugin wants to work through the same bot, enter its ID in “Plugins that share the bot”. [Greenlight](https://github.com/insearcher/bb-plugin-greenlight) can do this: paste the same key there and turn on “Bot of another plugin”.
+
+To support it in your own plugin, register an RPC method `receive`. Before Sidekick handles an update of the Bot API, it calls the method of every listed plugin in turn:
+
+```ts
+receive: {
+  input: z.object({ update: z.looseObject({ update_id: z.number() }) }),
+  output: z.object({ taken: z.boolean(), context: z.string().optional() }),
+},
+```
+
+- `taken: true` means that the update is yours. Sidekick does not answer it.
+- `context` is added to the owner's request as data, for example the earlier messages of a conversation. In other updates it is ignored.
+- Answer within five seconds and do longer work afterwards. Without an answer Sidekick tries twice more and goes on, so the same update can come again.
+- Your plugin sees everything the bot receives: groups, edited messages and, if the owner has connected the bot to their Telegram account, their private conversations. Business updates of other people's accounts are not passed on.
+
+The method `send` of Sidekick writes to the owner's direct chat with the bot: `{ text, buttons?: [{ text, data }], press? }`. A press on a button comes to your `receive` as a `callback_query`. Pass its ID as `press` when you answer it.
+
 ## Development
 
 ```sh
@@ -92,7 +112,7 @@ npm run build
 
 To try your changes in BB, install the plugin from its folder with `bb plugin install .`, then run `npm run build` and `bb plugin reload sidekick` after each change. Keep the folder, the plugin runs from it.
 
-The tests need no keys, no Telegram and no running BB: `tests/plugin-fixture.mjs` stands in for them. Checks of group pictures and documents are skipped unless `.venv` has the packages from `skills/documents/scripts/requirements.txt`.
+The tests need no keys, no Telegram and no running BB: `tests/plugin-fixture.mjs` stands in for them. Checks of group pictures and documents are skipped unless `.venv` has the packages from `skills/sidekick-documents/scripts/requirements.txt`.
 
 | Where to look                | What is there                                     |
 | ---------------------------- | ------------------------------------------------- |

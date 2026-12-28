@@ -98,8 +98,8 @@ test(
       assert.match(config.instructions, /# Title/);
       assert.deepEqual(config.skills, [
         "sidekick",
-        "documents",
-        "transcription",
+        "sidekick-documents",
+        "sidekick-transcription",
       ]);
     }
     const child = (pluginId, id = "thr_child", patch = {}) =>
@@ -124,7 +124,10 @@ test(
     assert.match(chat.instructions, /Carry out only the text under the line/);
     for (const name of ["session", "publish", "private"])
       assert.match(chat.instructions, new RegExp("sidekick_" + name));
-    assert.deepEqual(chat.skills, ["documents", "transcription"]);
+    assert.deepEqual(chat.skills, [
+      "sidekick-documents",
+      "sidekick-transcription",
+    ]);
     // The home thread of the bot, and a child that is not in its place.
     for (const service of [
       await configure({

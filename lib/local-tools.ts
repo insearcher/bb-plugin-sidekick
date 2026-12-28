@@ -9,7 +9,7 @@ const run = promisify(execFile);
 
 // The sources are in lib/, the bundle is in dist/.
 const root = new URL("../", import.meta.url);
-const scripts = new URL("skills/documents/scripts/", root);
+const scripts = new URL("skills/sidekick-documents/scripts/", root);
 export const documentScript = fileURLToPath(new URL("document.py", scripts));
 const requirements = fileURLToPath(new URL("requirements.txt", scripts));
 

@@ -57,6 +57,8 @@ export const callSchema = z
       .optional(),
     text: z.string().trim().min(1).max(16384),
     quote: z.string().max(65536).optional(),
+    // What another plugin of the bot adds to the owner's request.
+    context: z.string().max(32768).optional(),
     projectReply: projectReply.optional(),
     // The bot's own message in this chat that the owner has answered.
     replied: id.optional(),

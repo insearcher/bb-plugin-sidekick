@@ -14,7 +14,7 @@ const python = fileURLToPath(new URL("../.venv/bin/python", import.meta.url));
 const pythonTest = {
   skip:
     !existsSync(python) &&
-    "Install skills/documents/scripts/requirements.txt in the plugin venv",
+    "Install skills/sidekick-documents/scripts/requirements.txt in the plugin venv",
 };
 const pack = (files) =>
   execFileSync(
@@ -113,7 +113,7 @@ test(
       mime_type: "application/pdf",
       bytes: execFileSync(
         python,
-        ["-I", "-B", "skills/documents/scripts/document.py", "render"],
+        ["-I", "-B", "skills/sidekick-documents/scripts/document.py", "render"],
         {
           input:
             "# Test\nDelivery 550 Kč, žluťoučký kůň\n" +

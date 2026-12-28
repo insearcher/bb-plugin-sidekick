@@ -1,5 +1,5 @@
 ---
-name: documents
+name: sidekick-documents
 description: "Read, compare or prepare a document at the author's request. For PDF, office documents, scans, texts and tables."
 ---
 

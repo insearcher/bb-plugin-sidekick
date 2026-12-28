@@ -60,6 +60,7 @@ import {
   uploadForm,
   privateUpload,
 } from "./lib/telegram-file.ts";
+import { neighbours, type Neighbours, type note } from "./lib/neighbours.ts";
 import {
   accountCommand,
   incoming,
@@ -72,7 +73,7 @@ import {
 } from "./lib/telegram-update.ts";
 
 const positive = z.number().int().positive();
-// What the bot needs from Telegram. The bot serves only this plugin.
+// What the bot itself needs from Telegram.
 const subscription = [
   "message",
   "guest_message",
@@ -192,10 +193,11 @@ export async function receive(
     material?: MaterialReader;
     readOriginal?: ReadOriginal;
     statusIssue?: StatusIssue;
+    neighbours?: Neighbours;
   },
 ) {
   const { transcribe, observe, onReady, coordinator } = options;
-  const { actions, questions, sessions } = options;
+  const { actions, questions, sessions, neighbours } = options;
   const me = await whoami(api);
   if (me.id !== binding.botId) throw new BotError(403);
   const webhook = z
@@ -392,7 +394,7 @@ export async function receive(
           offset,
           timeout: confirmed ? 20 : 0,
           limit: 100,
-          allowed_updates: subscription,
+          allowed_updates: [...subscription, ...(neighbours?.updates() ?? [])],
         });
         received = performance.now();
         batch = z.array(updateSchema).parse(updatesReceived);
@@ -430,8 +432,12 @@ export async function receive(
         let read: ReturnType<typeof readUpdate>;
         let acknowledge: (() => Promise<void>) | undefined;
         let from: Awaited<ReturnType<typeof identity>>;
+        let offer: Awaited<ReturnType<Neighbours["offer"]>> | undefined;
         try {
-          if (update.callback_query !== undefined)
+          offer = await neighbours?.offer(update);
+          if (offer?.taken) {
+            // It belongs to another plugin of this bot.
+          } else if (update.callback_query !== undefined)
             acknowledge =
               actions?.click(update.callback_query) ??
               questions?.click(update.callback_query) ??
@@ -447,7 +453,10 @@ export async function receive(
                 from.who,
                 Math.floor(Date.now() / 1000),
               );
-            if (read && "call" in read) await relay.stage(read.call, received);
+            if (read && "call" in read) {
+              if (!read.call.linked) read.call.context = offer?.context;
+              await relay.stage(read.call, received);
+            }
           }
         } catch {
           report("Could not save a request. Trying again in 10 seconds.");
@@ -457,6 +466,7 @@ export async function receive(
         // Checkpoint before starting any outgoing work.
         offset = update.update_id + 1;
         await store.set(key, offset);
+        if (offer?.taken) continue;
         if (from?.joined && from.who.linked)
           track(access.announce(from.who.linked.id, from.who.linked.since));
         if (acknowledge || (read && "call" in read)) {
@@ -492,6 +502,8 @@ export async function receive(
 
 export type TelegramSettings = {
   enabled: boolean;
+  // Other plugins that use the same bot.
+  neighbours: string[];
   files: boolean;
   questions: boolean;
   reports: boolean;
@@ -526,6 +538,7 @@ export function registerTelegram(
         questions: Questions;
         sessions: Sessions;
         drafts: ReturnType<typeof ownerDrafts>;
+        neighbours: Neighbours;
         pilot: DecisionPilot;
         speech: boolean;
       }
@@ -655,6 +668,13 @@ export function registerTelegram(
       acting: async (threadId) => coordinator.relay?.acting(threadId),
       address: () => settings().address,
     });
+    const others = neighbours(
+      bb,
+      ownerId,
+      api,
+      active,
+      () => settings().neighbours,
+    );
     const files = live("files");
     await receive(
       bb,
@@ -672,6 +692,7 @@ export function registerTelegram(
         actions,
         questions,
         sessions,
+        neighbours: others,
         filesEnabled: files,
         reportsEnabled: () => settings().reports,
         readOriginal: files() ? originalReader(api, token, files) : undefined,
@@ -710,6 +731,7 @@ export function registerTelegram(
             sessions,
             pilot,
             speech: heard,
+            neighbours: others,
             drafts: ownerDrafts(ownerId, api, active),
           };
         },
@@ -812,6 +834,8 @@ export function registerTelegram(
                   : "Questions of BB agents · off",
                 "New BB sessions from Telegram · running now: " +
                   sessions.waiting(),
+                settings().neighbours.length &&
+                  "Other plugins of this bot · " + running?.neighbours.status(),
               ]
             : []),
         ]
@@ -838,6 +862,11 @@ export function registerTelegram(
     actions: () => running?.actions,
     sessions: () => running?.sessions,
     coordinator: () => running?.coordinator,
+    async send(value: z.infer<typeof note>) {
+      if (!running)
+        throw new Notice("The bot is not connected to Telegram right now.");
+      return running.neighbours.send(value);
+    },
     draft(value: ReturnType<typeof prepareDraft>, signal?: AbortSignal) {
       if (!running)
         throw new Notice("The bot is not connected to Telegram right now.");

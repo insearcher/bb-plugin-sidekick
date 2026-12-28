@@ -22,6 +22,7 @@ import {
 import { draftFile, draftSource, prepareDraft } from "./lib/telegram-draft.ts";
 import { installPython, keepToolsIn, python } from "./lib/local-tools.ts";
 import { memory } from "./lib/telegram-connection.ts";
+import { neighbourIds, note } from "./lib/neighbours.ts";
 
 const formatHint =
   "The default is article. Start finished material with # Title and give it sections and lists where they help. Choose reply only for an ordinary remark, quote only for word-for-word forwarding.";
@@ -52,6 +53,8 @@ export const rpcContract = defineRpcContract({
   release: { input: z.null(), output: z.null() },
   // The plugin asks itself: BB names the user its own calls act for.
   owner: { input: z.null(), output: z.string() },
+  // For plugins that share the bot. The message goes to the owner's own dialog.
+  send: { input: note, output: z.object({ message: z.number() }) },
 });
 
 function decodeQuestion(input: string) {
@@ -123,6 +126,13 @@ export default async function registerSidekick(bb: BbPluginApi) {
         "The address you open BB at, for example https://name.getbb.app. Without it session cards have no button.",
       default: "",
     },
+    sharedWith: {
+      type: "string",
+      label: "Plugins that share the bot",
+      description:
+        "IDs of other BB plugins separated by commas, for example greenlight. They see everything the bot receives, also in groups, and can take a message before the bot answers it. Usually empty.",
+      default: "",
+    },
     deepgramKey: {
       type: "string",
       label: "Deepgram key",
@@ -157,6 +167,7 @@ export default async function registerSidekick(bb: BbPluginApi) {
       questions: activeSettings.ownerQuestions,
       reports: activeSettings.linkedReports,
       decisionLimit: activeSettings.decisionLimit,
+      neighbours: neighbourIds(activeSettings.sharedWith),
       address:
         activeSettings.bbAddress.trim() ||
         (bb.server.experimental_appUrl ?? undefined),
@@ -204,6 +215,7 @@ export default async function registerSidekick(bb: BbPluginApi) {
       return null;
     },
     owner: (_, { experimental_user }) => experimental_user.id,
+    send: async (value) => ({ message: await telegram.send(value) }),
   });
   const noTelegram = "The bot is not connected to Telegram right now.";
   // Threads of BB prepare materials and posts only while the owner allows it.
@@ -489,7 +501,9 @@ export default async function registerSidekick(bb: BbPluginApi) {
       ? [publishTool, sentTool, ...(python() ? [avatarTool] : [])]
       : [];
   const materialSkills = () =>
-    activeSettings.ownerMaterials ? ["documents", "transcription"] : [];
+    activeSettings.ownerMaterials
+      ? ["sidekick-documents", "sidekick-transcription"]
+      : [];
   const character = () => activeSettings.character.trim();
   bb.agents.configure(
     ({

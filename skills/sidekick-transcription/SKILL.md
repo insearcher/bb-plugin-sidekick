@@ -1,5 +1,5 @@
 ---
-name: transcription
+name: sidekick-transcription
 description: "Transcribe speech and analyse audio or video from a recording, a transcript with timestamps and sample frames."
 ---
 

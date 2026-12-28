@@ -35,7 +35,7 @@ export const png = Buffer.from(
 export const pictures = {
   skip:
     !existsSync(new URL("../.venv/bin/python", import.meta.url)) &&
-    "Install skills/documents/scripts/requirements.txt in the plugin venv",
+    "Install skills/sidekick-documents/scripts/requirements.txt in the plugin venv",
 };
 const bot = { id: binding.botId, is_bot: true };
 
@@ -89,6 +89,7 @@ export function telegram(known = groups) {
     const failure = personal ? flags.dm : flags.error;
     if (failure) throw failure;
     if (method === "deleteMessage") return true;
+    if (method === "answerGuestQuery") return { inline_message_id: "inline" };
     if (method === "setChatPhoto") {
       if (!flags.keep) chat.photo = { big_file_unique_id: "new" + ++id };
       return true;
